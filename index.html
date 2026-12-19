@@ -1,0 +1,2123 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Manga Shelf - スマホ向けマンガビューア</title>
+  <meta name="theme-color" content="#0f1115">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Manga Shelf">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon.svg">
+  <!-- JSZip CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --surface: #181b22;
+      --surface-hover: #222630;
+      --border: #2a2f3a;
+      --text: #f0f2f5;
+      --text-muted: #9aa3b2;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --danger: #ef4444;
+      --success: #10b981;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    /* 共通画面切替 */
+    .screen {
+      position: fixed;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      background: var(--bg);
+    }
+    .screen.active {
+      display: flex;
+    }
+
+    /* ========== 初期フォルダ選択画面 ========== */
+    .gate-screen {
+      align-items: center;
+      justify-content: center;
+      padding: calc(24px + var(--safe-top)) calc(20px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(20px + var(--safe-left));
+      background: radial-gradient(circle at 50% 20%, rgba(59, 130, 246, 0.16), transparent 60%), var(--bg);
+    }
+    .gate-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .gate-badge {
+      align-self: center;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      border-radius: 999px;
+      padding: 4px 12px;
+    }
+    .gate-title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
+    }
+    .gate-desc {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--text-muted);
+    }
+    .gate-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .gate-actions .btn {
+      padding: 13px 16px;
+      font-size: 14px;
+    }
+    .gate-note {
+      font-size: 11px;
+      color: var(--text-muted);
+      min-height: 16px;
+    }
+
+    /* ========== 本棚画面 ========== */
+    .shelf-header {
+      padding: calc(12px + var(--safe-top)) calc(16px + var(--safe-right)) 12px calc(16px + var(--safe-left));
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .shelf-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .action-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-hover);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:active { background: var(--accent-hover); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+
+    .search-sort-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .input, .select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    .input { flex: 1; min-width: 0; }
+    .input:focus, .select:focus { border-color: var(--accent); }
+
+    .shelf-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px calc(16px + var(--safe-right)) calc(80px + var(--safe-bottom)) calc(16px + var(--safe-left));
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .shelf-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 14px;
+    }
+
+    @media (min-width: 600px) {
+      .shelf-grid {
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 18px;
+      }
+    }
+
+    .book-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      cursor: pointer;
+      transition: transform 0.12s, border-color 0.15s;
+    }
+    .book-card:active {
+      transform: scale(0.97);
+      border-color: var(--accent);
+    }
+
+    .cover-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      background: #0a0c10;
+      overflow: hidden;
+    }
+    .cover-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .badge-type {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.72);
+      color: #fff;
+      backdrop-filter: blur(4px);
+    }
+    .badge-type.rar { background: rgba(217, 70, 239, 0.85); }
+    .badge-type.zip { background: rgba(59, 130, 246, 0.85); }
+    .badge-type.demo { background: rgba(16, 185, 129, 0.85); }
+    .badge-type.cached { background: rgba(245, 158, 11, 0.88); }
+    .book-card.needs-reopen { border-style: dashed; border-color: rgba(245, 158, 11, 0.65); }
+
+    .btn-delete {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(0, 0, 0, 0.72);
+      color: #fff;
+      font-size: 14px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .progress-bar-bg {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.18);
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+    }
+    .progress-bar-fill.done {
+      background: var(--success);
+    }
+
+    .book-meta {
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .book-title {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-all;
+    }
+    .book-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--text-muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* ========== リーダー画面 ========== */
+    .reader-screen {
+      background: #000;
+    }
+
+    .reader-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: pan-y;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+    }
+
+    /* 横読みモード */
+    .page-img {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      user-select: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
+      transform-origin: center center;
+      transition: transform 0.12s ease-out;
+    }
+    .folder-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .folder-chip {
+      flex: 0 0 auto;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .folder-chip.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .spread-wrap {
+      display: none;
+      width: 100%;
+      height: 100%;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transform-origin: center center;
+      transition: transform 0.12s ease-out;
+    }
+    .spread-wrap.active {
+      display: flex;
+    }
+    .spread-wrap img {
+      max-width: 50%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      user-select: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
+    }
+    .zoom-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* 縦スクロールモード */
+    .reader-stage.vertical {
+      display: block;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y pinch-zoom;
+    }
+    .vertical-list {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+    }
+    .vertical-list img {
+      width: 100%;
+      max-width: 820px;
+      height: auto;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    /* タップゾーン（横読み時） */
+    .tap-zones {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      z-index: 10;
+    }
+    .reader-stage.vertical .tap-zones {
+      display: none;
+    }
+    .tap-zone {
+      height: 100%;
+    }
+    .tap-left { width: 32%; }
+    .tap-center { width: 36%; }
+    .tap-right { width: 32%; }
+
+    /* 上下バー（HUD） */
+    .reader-hud-top, .reader-hud-bottom {
+      position: fixed;
+      left: 0;
+      right: 0;
+      background: rgba(15, 17, 21, 0.88);
+      backdrop-filter: blur(10px);
+      z-index: 30;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    .reader-hud-top {
+      top: 0;
+      padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right)) 10px calc(12px + var(--safe-left));
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .reader-hud-bottom {
+      bottom: 0;
+      padding: 12px calc(16px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(16px + var(--safe-left));
+      border-top: 1px solid rgba(255,255,255,0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .hud-hidden .reader-hud-top {
+      transform: translateY(-100%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .hud-hidden .reader-hud-bottom {
+      transform: translateY(100%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .reader-title {
+      flex: 1;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .slider-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      height: 24px;
+    }
+    .page-counter {
+      font-size: 12px;
+      color: var(--text-muted);
+      min-width: 56px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mode-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .mode-group {
+      display: flex;
+      gap: 6px;
+    }
+    .mode-btn {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .mode-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* ========== ローディング & モーダル ========== */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 20px;
+    }
+    .overlay.active { display: flex; }
+
+    .modal-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      width: 100%;
+      max-width: 360px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+    }
+    .modal-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .modal-body {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--bg);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.15s;
+    }
+
+    /* ========== スマホ用デバッグログパネル ========== */
+    .debug-toast {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: calc(12px + var(--safe-bottom));
+      background: rgba(127, 29, 29, 0.96);
+      border: 1px solid #ef4444;
+      color: #fee2e2;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 11px;
+      line-height: 1.4;
+      z-index: 9999;
+      display: none;
+      max-height: 40vh;
+      overflow-y: auto;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+    .debug-toast.active { display: block; }
+    .debug-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .debug-close {
+      background: rgba(255,255,255,0.2);
+      border: none;
+      color: #fff;
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .debug-log-item {
+      border-top: 1px solid rgba(255,255,255,0.15);
+      padding-top: 4px;
+      margin-top: 4px;
+      font-family: monospace;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 隠しフォルダ入力 -->
+  <input id="folderInput" type="file" webkitdirectory directory multiple style="display:none">
+
+  <!-- 初期起動：フォルダ選択ゲート画面 -->
+  <section id="gateScreen" class="screen gate-screen active">
+    <div class="gate-card">
+      <div class="gate-badge">FOLDER FIRST</div>
+      <h1 class="gate-title">Manga Shelf</h1>
+      <p class="gate-desc">
+        作品フォルダを選択すると本棚へ進みます。<br>
+        サムネイルはファイル名から即時作成し、画像取得は裏側で進めます。
+      </p>
+      <div class="gate-actions">
+        <button id="gateSelectFolderBtn" class="btn btn-primary" type="button">📁 フォルダを選択して開く</button>
+        <button id="gateResumeCacheBtn" class="btn" type="button" style="display:none;">前回のキャッシュで本棚へ</button>
+      </div>
+      <div id="gateStatus" class="gate-note"></div>
+    </div>
+  </section>
+
+  <!-- 本棚画面 -->
+  <section id="shelfScreen" class="screen">
+    <header class="shelf-header">
+      <div class="shelf-title-row">
+        <div class="brand"><span class="brand-dot"></span>Manga Shelf</div>
+        <button id="toggleLogBtn" class="btn btn-sm" type="button">ログ</button>
+      </div>
+      <div class="action-row">
+        <button id="openFolderBtn" class="btn btn-primary" type="button">📁 フォルダを選択</button>
+        <button id="changeGateBtn" class="btn btn-sm" type="button">初期画面へ</button>
+        <button id="clearCacheBtn" class="btn btn-sm" type="button">サムネCache消去</button>
+      </div>
+      <div class="search-sort-row">
+        <input id="searchInput" class="input" type="search" placeholder="タイトルで検索...">
+        <select id="sortSelect" class="select">
+          <option value="added">追加順</option>
+          <option value="title">タイトル順</option>
+          <option value="recent">最近読んだ順</option>
+        </select>
+      </div>
+      <div id="folderBar" class="folder-bar"></div>
+    </header>
+    <main class="shelf-content">
+      <div id="shelfGrid" class="shelf-grid"></div>
+      <div id="emptyState" class="empty-state" style="display:none;">
+        作品が見つかりません。<br>上の「フォルダを選択」ボタンから作品フォルダを読み込んでください。
+      </div>
+    </main>
+  </section>
+
+  <!-- リーダー画面 -->
+  <section id="readerScreen" class="screen reader-screen">
+    <div id="readerStage" class="reader-stage">
+      <img id="currentPageImg" class="page-img" alt="">
+      <div id="spreadWrap" class="spread-wrap">
+        <img id="spreadImgLeft" alt="">
+        <img id="spreadImgRight" alt="">
+      </div>
+      <div id="verticalList" class="vertical-list" style="display:none;"></div>
+      <div id="tapZones" class="tap-zones">
+        <div id="tapLeft" class="tap-zone tap-left"></div>
+        <div id="tapCenter" class="tap-zone tap-center"></div>
+        <div id="tapRight" class="tap-zone tap-right"></div>
+      </div>
+    </div>
+
+    <div class="reader-hud-top">
+      <button id="backToShelfBtn" class="btn btn-sm" type="button">← 本棚</button>
+      <div id="readerTitle" class="reader-title">タイトル</div>
+    </div>
+
+    <div class="reader-hud-bottom">
+      <div class="slider-row">
+        <input id="pageSlider" type="range" min="1" max="1" value="1">
+        <div id="pageCounter" class="page-counter">1 / 1</div>
+      </div>
+      <div class="mode-row">
+        <div class="mode-group">
+          <button id="modeRtl" class="mode-btn active" type="button">右開き</button>
+          <button id="modeLtr" class="mode-btn" type="button">左開き</button>
+          <button id="modeVert" class="mode-btn" type="button">縦読み</button>
+          <button id="spreadToggleBtn" class="mode-btn" type="button">見開き</button>
+        </div>
+        <button id="nextBookBtn" class="mode-btn" type="button" style="display:none;">次の巻</button>
+      </div>
+      <div class="zoom-row">
+        <span>拡大率: <strong id="zoomLabel">100%</strong></span>
+        <div class="mode-group">
+          <button id="zoomOutBtn" class="mode-btn" type="button">－</button>
+          <button id="zoomResetBtn" class="mode-btn" type="button">リセット</button>
+          <button id="zoomInBtn" class="mode-btn" type="button">＋</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ローディングモーダル -->
+  <div id="loadingOverlay" class="overlay">
+    <div class="modal-card">
+      <h3 id="loadingTitle" class="modal-title">読み込み中...</h3>
+      <div id="loadingText" class="modal-body">ファイルを解析しています</div>
+      <div class="progress-track">
+        <div id="loadingBar" class="progress-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 汎用メッセージモーダル -->
+  <div id="infoOverlay" class="overlay">
+    <div class="modal-card">
+      <h3 id="infoTitle" class="modal-title">お知らせ</h3>
+      <div id="infoBody" class="modal-body"></div>
+      <button id="infoCloseBtn" class="btn btn-primary" type="button">閉じる</button>
+    </div>
+  </div>
+
+  <!-- スマホ用デバッグログパネル -->
+  <div id="debugToast" class="debug-toast">
+    <div class="debug-header">
+      <span>デバッグログ（エラー監視）</span>
+      <button id="debugCloseBtn" class="debug-close" type="button">閉じる</button>
+    </div>
+    <div id="debugLogList"></div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ---------- スマホ用エラーログ ----------
+      const debugToast = document.getElementById('debugToast');
+      const debugLogList = document.getElementById('debugLogList');
+      const logs = [];
+
+      function pushLog(level, msg) {
+        const time = new Date().toLocaleTimeString('ja-JP');
+        const line = '[' + time + '] [' + level + '] ' + String(msg);
+        logs.push(line);
+        if (logs.length > 30) logs.shift();
+        const div = document.createElement('div');
+        div.className = 'debug-log-item';
+        div.textContent = line;
+        debugLogList.appendChild(div);
+        if (level === 'ERROR') {
+          debugToast.classList.add('active');
+        }
+      }
+
+      window.addEventListener('error', function (e) {
+        pushLog('ERROR', (e.message || 'Unknown error') + ' (line ' + (e.lineno || '?') + ')');
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        const reason = e.reason && (e.reason.message || e.reason) || 'Unhandled Promise rejection';
+        pushLog('ERROR', 'Promise: ' + reason);
+      });
+
+      document.getElementById('debugCloseBtn').addEventListener('click', function () {
+        debugToast.classList.remove('active');
+      });
+      document.getElementById('toggleLogBtn').addEventListener('click', function () {
+        debugToast.classList.toggle('active');
+      });
+
+      // ---------- 定数・状態 ----------
+      const IMAGE_EXT = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
+      const ARCHIVE_ZIP = /\.(zip|cbz)$/i;
+      const ARCHIVE_RAR = /\.(rar|cbr)$/i;
+      const PROGRESS_KEY = 'manga_shelf_progress_v1';
+
+      const state = {
+        books: [], // { id, title, type, pages: [{url, name}], coverUrl, addedAt, lastReadAt, currentPage, totalPages }
+        currentBookId: null,
+        readMode: 'rtl', // 'rtl' | 'ltr' | 'vertical'
+        hudVisible: true,
+        touchStartX: 0,
+        touchStartY: 0,
+        touchActive: false,
+        pendingOpenTitle: null,
+        selectedFolder: 'ALL',
+        zoomScale: 1,
+        panX: 0,
+        panY: 0,
+        pinchStartDist: 0,
+        pinchStartScale: 1,
+        spreadMode: false
+      };
+
+      // ---------- 要素参照 ----------
+      const shelfScreen = document.getElementById('shelfScreen');
+      const readerScreen = document.getElementById('readerScreen');
+      const shelfGrid = document.getElementById('shelfGrid');
+      const emptyState = document.getElementById('emptyState');
+      const searchInput = document.getElementById('searchInput');
+      const sortSelect = document.getElementById('sortSelect');
+      const gateScreen = document.getElementById('gateScreen');
+      const folderInput = document.getElementById('folderInput');
+
+      const readerStage = document.getElementById('readerStage');
+      const currentPageImg = document.getElementById('currentPageImg');
+      const spreadWrap = document.getElementById('spreadWrap');
+      const spreadImgLeft = document.getElementById('spreadImgLeft');
+      const spreadImgRight = document.getElementById('spreadImgRight');
+      const spreadToggleBtn = document.getElementById('spreadToggleBtn');
+      const verticalList = document.getElementById('verticalList');
+      const readerTitle = document.getElementById('readerTitle');
+      const pageSlider = document.getElementById('pageSlider');
+      const pageCounter = document.getElementById('pageCounter');
+      const modeRtlBtn = document.getElementById('modeRtl');
+      const modeLtrBtn = document.getElementById('modeLtr');
+      const modeVertBtn = document.getElementById('modeVert');
+      const nextBookBtn = document.getElementById('nextBookBtn');
+
+      const loadingOverlay = document.getElementById('loadingOverlay');
+      const loadingTitle = document.getElementById('loadingTitle');
+      const loadingText = document.getElementById('loadingText');
+      const loadingBar = document.getElementById('loadingBar');
+
+      const infoOverlay = document.getElementById('infoOverlay');
+      const infoTitle = document.getElementById('infoTitle');
+      const infoBody = document.getElementById('infoBody');
+
+      // ---------- ユーティリティ ----------
+      function naturalCompare(a, b) {
+        return a.localeCompare(b, 'ja', { numeric: true, sensitivity: 'base' });
+      }
+
+      function stripExt(name) {
+        return name.replace(/\.[^.]+$/, '');
+      }
+
+      function isIgnoredPath(path) {
+        const parts = path.split('/');
+        return parts.some(function (p) { return p === '__MACOSX' || p.startsWith('.'); });
+      }
+
+      function showLoading(title, text, pct) {
+        loadingTitle.textContent = title;
+        loadingText.textContent = text;
+        loadingBar.style.width = (pct || 0) + '%';
+        loadingOverlay.classList.add('active');
+      }
+
+      function hideLoading() {
+        loadingOverlay.classList.remove('active');
+      }
+
+      function showInfo(title, body) {
+        infoTitle.textContent = title;
+        infoBody.textContent = body;
+        infoOverlay.classList.add('active');
+      }
+
+      document.getElementById('infoCloseBtn').addEventListener('click', function () {
+        infoOverlay.classList.remove('active');
+      });
+
+      function loadProgressMap() {
+        try {
+          return JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}');
+        } catch (e) {
+          return {};
+        }
+      }
+
+      function saveProgress(title, page, total) {
+        try {
+          const map = loadProgressMap();
+          map[title] = { page: page, total: total, updatedAt: Date.now() };
+          localStorage.setItem(PROGRESS_KEY, JSON.stringify(map));
+        } catch (e) {
+          pushLog('WARN', '進捗保存スキップ: ' + e.message);
+        }
+      }
+
+      function guessMime(name) {
+        const lower = name.toLowerCase();
+        if (lower.endsWith('.png')) return 'image/png';
+        if (lower.endsWith('.webp')) return 'image/webp';
+        if (lower.endsWith('.gif')) return 'image/gif';
+        if (lower.endsWith('.bmp')) return 'image/bmp';
+        if (lower.endsWith('.avif')) return 'image/avif';
+        return 'image/jpeg';
+      }
+
+      // ---------- SVGデモマンガ生成 ----------
+      function makeSvgDataUrl(title, pageNum, total, bg1, bg2, caption) {
+        const svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900">' +
+          '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="' + bg1 + '"/>' +
+          '<stop offset="100%" stop-color="' + bg2 + '"/>' +
+          '</linearGradient></defs>' +
+          '<rect width="600" height="900" fill="url(#g)"/>' +
+          '<rect x="28" y="28" width="544" height="844" rx="18" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="3"/>' +
+          '<text x="300" y="140" text-anchor="middle" fill="rgba(255,255,255,0.9)" font-size="34" font-weight="700" font-family="sans-serif">' + title + '</text>' +
+          '<text x="300" y="470" text-anchor="middle" fill="#fff" font-size="110" font-weight="800" font-family="sans-serif">' + pageNum + '</text>' +
+          '<text x="300" y="535" text-anchor="middle" fill="rgba(255,255,255,0.75)" font-size="24" font-family="sans-serif">/ ' + total + ' ページ</text>' +
+          '<text x="300" y="760" text-anchor="middle" fill="rgba(255,255,255,0.88)" font-size="22" font-family="sans-serif">' + caption + '</text>' +
+          '</svg>';
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      }
+
+      function seedDemoBooks() {
+        const demos = [
+          { title: 'サイバー路地裏 (デモ)', bg1: '#1e3a8a', bg2: '#0f172a', count: 6, caps: ['表紙', 'ネオンの雨', '路地裏の猫', '謎のデータ', '追跡', 'つづく'] },
+          { title: '星屑の記録 (デモ)', bg1: '#4c1d95', bg2: '#111827', count: 5, caps: ['表紙', '旅立ち', '軌道ステーション', '古い信号', 'おわり'] }
+        ];
+        const progressMap = loadProgressMap();
+
+        demos.forEach(function (d, idx) {
+          const pages = [];
+          for (let i = 1; i <= d.count; i++) {
+            pages.push({
+              name: String(i).padStart(3, '0') + '.svg',
+              url: makeSvgDataUrl(d.title, i, d.count, d.bg1, d.bg2, d.caps[i - 1] || '')
+            });
+          }
+          const saved = progressMap[d.title];
+          state.books.push({
+            id: 'demo-' + idx,
+            title: d.title,
+            type: 'DEMO',
+            pages: pages,
+            coverUrl: pages[0].url,
+            addedAt: Date.now() + idx,
+            lastReadAt: saved ? saved.updatedAt : 0,
+            currentPage: saved ? Math.min(Math.max(1, saved.page), d.count) : 1,
+            totalPages: d.count
+          });
+        });
+      }
+
+      // ---------- 本棚描画 ----------
+      function renderShelf() {
+        const q = (searchInput.value || '').trim().toLowerCase();
+        const sortBy = sortSelect.value;
+
+        const folders = ['ALL'].concat(Array.from(new Set(state.books.map(function (b) { return b.folder || 'ルート'; }))));
+        const folderBar = document.getElementById('folderBar');
+        if (folderBar) {
+          folderBar.innerHTML = '';
+          folders.forEach(function (f) {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'folder-chip' + (state.selectedFolder === f ? ' active' : '');
+            chip.textContent = f === 'ALL' ? 'すべて' : f;
+            chip.addEventListener('click', function () {
+              state.selectedFolder = f;
+              renderShelf();
+            });
+            folderBar.appendChild(chip);
+          });
+        }
+
+        let list = state.books.filter(function (b) {
+          const folderOk = state.selectedFolder === 'ALL' || (b.folder || 'ルート') === state.selectedFolder;
+          return folderOk && (!q || b.title.toLowerCase().indexOf(q) !== -1);
+        });
+
+        list.sort(function (a, b) {
+          if (sortBy === 'title') return naturalCompare(a.title, b.title);
+          if (sortBy === 'recent') return (b.lastReadAt || 0) - (a.lastReadAt || 0);
+          return a.addedAt - b.addedAt;
+        });
+
+        shelfGrid.innerHTML = '';
+        if (list.length === 0) {
+          emptyState.style.display = 'block';
+          return;
+        }
+        emptyState.style.display = 'none';
+
+        list.forEach(function (book) {
+          const card = document.createElement('div');
+          card.className = 'book-card';
+
+          const pct = book.totalPages > 0 ? Math.round((book.currentPage / book.totalPages) * 100) : 0;
+          const isDone = book.currentPage >= book.totalPages && book.totalPages > 1;
+          const badgeCls = book.isStub ? 'cached' : (book.type === 'RAR' ? 'rar' : (book.type === 'DEMO' ? 'demo' : 'zip'));
+          const badgeLabel = book.isStub ? '再読込' : (book.isLazy ? book.type : book.type);
+          if (book.isStub) card.classList.add('needs-reopen');
+
+          card.innerHTML =
+            '<div class="cover-wrap">' +
+              '<img src="' + book.coverUrl + '" alt="" loading="lazy">' +
+              '<span class="badge-type ' + badgeCls + '">' + badgeLabel + '</span>' +
+              '<button class="btn-delete" type="button" title="削除">×</button>' +
+              '<div class="progress-bar-bg"><div class="progress-bar-fill ' + (isDone ? 'done' : '') + '" style="width:' + pct + '%"></div></div>' +
+            '</div>' +
+            '<div class="book-meta">' +
+              '<div class="book-title"></div>' +
+              '<div class="book-sub">' +
+                '<span>' + (book.isLazy && book.totalPages <= 1 ? '未展開' : (book.currentPage + '/' + book.totalPages + 'P')) + '</span>' +
+                '<span>' + (isDone ? '読了' : (book.currentPage > 1 ? '途中' : (book.isLazy ? 'タップで開く' : '未読'))) + '</span>' +
+              '</div>' +
+            '</div>';
+
+          card.querySelector('.book-title').textContent = book.title;
+
+          card.querySelector('.btn-delete').addEventListener('click', function (e) {
+            e.stopPropagation();
+            deleteBook(book.id);
+          });
+
+          card.addEventListener('click', function () {
+            openBook(book.id);
+          });
+
+          shelfGrid.appendChild(card);
+        });
+      }
+
+      function deleteBook(id) {
+        const idx = state.books.findIndex(function (b) { return b.id === id; });
+        if (idx === -1) return;
+        const book = state.books[idx];
+        book.pages.forEach(function (p) {
+          if (p.url && p.url.startsWith('blob:')) URL.revokeObjectURL(p.url);
+        });
+        state.books.splice(idx, 1);
+        renderShelf();
+      }
+
+      function enterShelfScreen() {
+        gateScreen.classList.remove('active');
+        readerScreen.classList.remove('active');
+        shelfScreen.classList.add('active');
+        renderShelf();
+      }
+
+      function makeNameThumbUrl(title, folder) {
+        const safeTitle = String(title || '作品').slice(0, 26).replace(/[<>&"]/g, '');
+        const safeFolder = String(folder || 'FOLDER').slice(0, 22).replace(/[<>&"]/g, '');
+        const svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 360">' +
+          '<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="#1e293b"/>' +
+          '<stop offset="100%" stop-color="#0f172a"/>' +
+          '</linearGradient></defs>' +
+          '<rect width="240" height="360" fill="url(#bg)"/>' +
+          '<rect x="12" y="12" width="216" height="336" rx="12" fill="none" stroke="rgba(148,163,184,0.35)" stroke-width="2"/>' +
+          '<text x="120" y="76" text-anchor="middle" fill="#60a5fa" font-size="13" font-weight="700" font-family="sans-serif">' + safeFolder + '</text>' +
+          '<text x="120" y="175" text-anchor="middle" fill="#f8fafc" font-size="20" font-weight="800" font-family="sans-serif">' + safeTitle + '</text>' +
+          '<text x="120" y="308" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="sans-serif">NAME THUMB</text>' +
+          '</svg>';
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      }
+
+      async function selectFolderUnified(autoOpenTitle) {
+        if (typeof window.showDirectoryPicker === 'function') {
+          try {
+            const handle = await window.showDirectoryPicker({ mode: 'read' });
+            await saveDirectoryHandle(handle);
+            showLoading('フォルダ走査中', handle.name, 15);
+            const allFiles = await collectFilesFromHandle(handle, handle.name, []);
+            const files = autoOpenTitle
+              ? allFiles.filter(function (f) { return matchBookTitleForFile(f) === autoOpenTitle; })
+              : allFiles;
+            await handleFileList(files.length > 0 ? files : allFiles, { partial: Boolean(autoOpenTitle) });
+            enterShelfScreen();
+            if (autoOpenTitle) {
+              const target = state.books.find(function (b) { return b.title === autoOpenTitle && !b.isStub; });
+              if (target) openBook(target.id);
+            }
+            return true;
+          } catch (e) {
+            hideLoading();
+            if (e && e.name === 'AbortError') return false;
+            pushLog('WARN', 'フォルダピッカー失敗 -> 従来のフォルダ選択へ切替: ' + (e.message || e));
+          }
+        }
+        state.pendingOpenTitle = autoOpenTitle || null;
+        folderInput.value = '';
+        folderInput.click();
+        return true;
+      }
+
+      function addBook(title, type, pages) {
+        if (!pages || pages.length === 0) return;
+        const progressMap = loadProgressMap();
+        const saved = progressMap[title];
+        const existingIdx = state.books.findIndex(function (b) { return b.title === title; });
+        const folderName = arguments[3] || 'ルート';
+        const book = {
+          id: 'book-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+          title: title,
+          folder: folderName,
+          type: type,
+          pages: pages,
+          coverUrl: (pages[0] && pages[0].url) ? pages[0].url : makeNameThumbUrl(title, folderName),
+          hasThumb: Boolean(pages[0] && pages[0].url),
+          addedAt: existingIdx >= 0 ? state.books[existingIdx].addedAt : Date.now(),
+          lastReadAt: saved ? saved.updatedAt : 0,
+          currentPage: saved ? Math.min(Math.max(1, saved.page), pages.length) : 1,
+          totalPages: pages.length,
+          isStub: false
+        };
+        if (existingIdx >= 0) {
+          const old = state.books[existingIdx];
+          (old.pages || []).forEach(function (p) {
+            if (p.url && p.url.startsWith('blob:')) URL.revokeObjectURL(p.url);
+          });
+          state.books[existingIdx] = book;
+        } else {
+          state.books.push(book);
+        }
+        // 展開済み本のサムネ縮小・IndexedDB保存は裏側で実行
+        setTimeout(function () {
+          saveThumbCache(book, pages[0] && pages[0].url, true);
+        }, 120);
+      }
+
+      // ---------- ZIP / CBZ 展開 ----------
+      async function loadZipFile(file) {
+        if (typeof JSZip === 'undefined') {
+          throw new Error('JSZipライブラリが読み込めていません。ネット接続を確認してください。');
+        }
+        showLoading('ZIP展開中', file.name, 10);
+        const zip = await JSZip.loadAsync(file);
+        const entries = [];
+        zip.forEach(function (path, entry) {
+          if (!entry.dir && !isIgnoredPath(path) && IMAGE_EXT.test(path)) {
+            entries.push({ path: path, entry: entry });
+          }
+        });
+        entries.sort(function (a, b) { return naturalCompare(a.path, b.path); });
+
+        if (entries.length === 0) {
+          throw new Error(file.name + ' の中に表示できる画像が見つかりませんでした。');
+        }
+
+        const pages = new Array(entries.length);
+        // 1枚目だけ先行展開してサムネイル・キャッシュを素早く確定
+        const firstBlob = await entries[0].entry.async('blob');
+        const firstTyped = firstBlob.type ? firstBlob : new Blob([firstBlob], { type: guessMime(entries[0].path) });
+        pages[0] = { name: entries[0].path, url: URL.createObjectURL(firstTyped) };
+        showLoading('ZIP展開中 (1枚目完了)', file.name + ' (1/' + entries.length + ')', Math.round((1 / entries.length) * 100));
+
+        for (let i = 1; i < entries.length; i++) {
+          const item = entries[i];
+          const blob = await item.entry.async('blob');
+          const typed = blob.type ? blob : new Blob([blob], { type: guessMime(item.path) });
+          pages[i] = { name: item.path, url: URL.createObjectURL(typed) };
+          if (i % 4 === 0 || i === entries.length - 1) {
+            showLoading('ZIP展開中', file.name + ' (' + (i + 1) + '/' + entries.length + ')', Math.round(((i + 1) / entries.length) * 100));
+          }
+        }
+        addBook(stripExt(file.name), 'ZIP', pages);
+      }
+
+      // ---------- RAR / CBR 展開（CDNフォールバック整理＋セッション内キャッシュ） ----------
+      const rarEngineCache = {
+        initialized: false,
+        mod: null,
+        wasmBinary: null,
+        error: null
+      };
+
+      async function getRarEngine() {
+        if (rarEngineCache.initialized) {
+          if (rarEngineCache.error) throw rarEngineCache.error;
+          return { mod: rarEngineCache.mod, wasmBinary: rarEngineCache.wasmBinary };
+        }
+        rarEngineCache.initialized = true;
+
+        const sources = [
+          {
+            label: 'esm.sh',
+            modUrl: 'https://esm.sh/node-unrar-js@2.0.2',
+            wasmUrl: 'https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/unrar.wasm'
+          },
+          {
+            label: 'jsDelivr (dist)',
+            modUrl: 'https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/esm/js/index.js',
+            wasmUrl: 'https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/esm/js/unrar.wasm'
+          },
+          {
+            label: 'unpkg',
+            modUrl: 'https://unpkg.com/node-unrar-js@2.0.2/esm/js/index.js',
+            wasmUrl: 'https://unpkg.com/node-unrar-js@2.0.2/esm/js/unrar.wasm'
+          }
+        ];
+
+        let mod = null;
+        let lastErr = null;
+        for (let i = 0; i < sources.length; i++) {
+          try {
+            const loaded = await import(sources[i].modUrl);
+            if (loaded && loaded.createExtractorFromData) {
+              mod = loaded;
+              pushLog('INFO', 'RARモジュール取得成功: ' + sources[i].label);
+              break;
+            }
+          } catch (e) {
+            lastErr = e;
+            pushLog('WARN', 'RARモジュール取得失敗(' + sources[i].label + '): ' + e.message);
+          }
+        }
+
+        if (!mod) {
+          const err = new Error('[失敗段階: CDN読み込み]\nRAR展開エンジンを取得できませんでした（以降このセッションでは再試行をスキップします）。\n詳細: ' + (lastErr ? lastErr.message : '不明'));
+          rarEngineCache.error = err;
+          throw err;
+        }
+
+        let wasmBinary = null;
+        for (let i = 0; i < sources.length; i++) {
+          try {
+            const res = await fetch(sources[i].wasmUrl);
+            if (res.ok) {
+              wasmBinary = await res.arrayBuffer();
+              pushLog('INFO', 'RAR WASM取得成功: ' + sources[i].label);
+              break;
+            }
+          } catch (e) {
+            lastErr = e;
+            pushLog('WARN', 'WASM取得失敗(' + sources[i].label + '): ' + e.message);
+          }
+        }
+
+        if (!wasmBinary) {
+          const err = new Error('[失敗段階: WASM取得]\nunrar.wasm のダウンロードに失敗しました（以降このセッションでは再試行をスキップします）。\n詳細: ' + (lastErr ? lastErr.message : '不明'));
+          rarEngineCache.error = err;
+          throw err;
+        }
+
+        rarEngineCache.mod = mod;
+        rarEngineCache.wasmBinary = wasmBinary;
+        return { mod: mod, wasmBinary: wasmBinary };
+      }
+
+      async function loadRarFile(file) {
+        showLoading('RARエンジン準備中', file.name, 10);
+        const engine = await getRarEngine();
+        const mod = engine.mod;
+        const wasmBinary = engine.wasmBinary;
+
+        showLoading('RAR展開中', file.name, 45);
+        const buffer = await file.arrayBuffer();
+        const extractor = await mod.createExtractorFromData({
+          wasmBinary: wasmBinary,
+          data: new Uint8Array(buffer)
+        });
+
+        const extracted = extractor.extract({
+          files: function (header) {
+            return !header.flags.directory && !isIgnoredPath(header.name) && IMAGE_EXT.test(header.name);
+          }
+        });
+
+        const items = [];
+        for (const f of extracted.files) {
+          if (f.extraction) {
+            items.push({ name: f.fileHeader.name, data: f.extraction });
+          }
+        }
+        items.sort(function (a, b) { return naturalCompare(a.name, b.name); });
+
+        if (items.length === 0) {
+          throw new Error('[失敗段階: アーカイブ解析]\n画像が見つからないか、暗号化・未対応RAR形式の可能性があります。');
+        }
+
+        const pages = items.map(function (it) {
+          const copy = new Uint8Array(it.data);
+          const blob = new Blob([copy], { type: guessMime(it.name) });
+          return { name: it.name, url: URL.createObjectURL(blob) };
+        });
+        addBook(stripExt(file.name), 'RAR', pages);
+      }
+
+      // ---------- ファイル / フォルダ一括処理 ----------
+      function bookKey(title, folder) {
+        return (folder || 'ルート') + '::' + title;
+      }
+
+      async function handleFileList(fileList, opts) {
+        opts = opts || {};
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
+
+        const archives = [];
+        const imageGroups = new Map();
+
+        files.forEach(function (f) {
+          if (isIgnoredPath(f.webkitRelativePath || f.name)) return;
+          if (ARCHIVE_ZIP.test(f.name) || ARCHIVE_RAR.test(f.name)) {
+            archives.push(f);
+          } else if (IMAGE_EXT.test(f.name)) {
+            const rel = f.webkitRelativePath || '';
+            const parts = rel ? rel.split('/') : [];
+            const groupName = parts.length >= 2 ? parts[parts.length - 2] : '画像フォルダ';
+            if (!imageGroups.has(groupName)) imageGroups.set(groupName, []);
+            imageGroups.get(groupName).push(f);
+          }
+        });
+
+        const errors = [];
+        const progressMap = loadProgressMap();
+        const cacheMap = await loadThumbCacheMap();
+        const seenKeys = new Set();
+
+        // ZIP / RAR はフォルダ選択時には一切展開せず、ファイル名とサブフォルダだけ即時登録する
+        for (let i = 0; i < archives.length; i++) {
+          const f = archives[i];
+          const rel = f.webkitRelativePath || '';
+          const parts = rel ? rel.split('/') : [];
+          const folderName = parts.length >= 2 ? parts[parts.length - 2] : 'ルート';
+          const title = stripExt(f.name);
+          const type = ARCHIVE_RAR.test(f.name) ? 'RAR' : 'ZIP';
+          const saved = progressMap[title];
+          const key = bookKey(title, folderName);
+          seenKeys.add(key);
+
+          const existing = state.books.find(function (b) {
+            return bookKey(b.title, b.folder) === key || (b.isStub && b.title === title);
+          });
+          const cached = cacheMap.get(key) || cacheMap.get(title);
+          const hasCachedThumb = Boolean(cached && cached.thumbUrl && !String(cached.thumbUrl).startsWith('data:image/svg+xml'));
+
+          const book = {
+            id: existing ? existing.id : ('book-' + encodeURIComponent(key)),
+            title: title,
+            folder: folderName,
+            type: type,
+            fileRef: f,
+            pages: existing ? existing.pages : [],
+            coverUrl: (existing && existing.hasThumb) ? existing.coverUrl : (hasCachedThumb ? cached.thumbUrl : makeNameThumbUrl(title, folderName)),
+            hasThumb: Boolean((existing && existing.hasThumb) || hasCachedThumb),
+            addedAt: existing ? existing.addedAt : (Date.now() + i),
+            lastReadAt: saved ? saved.updatedAt : (existing ? existing.lastReadAt : 0),
+            currentPage: saved ? Math.max(1, saved.page) : (existing ? existing.currentPage : 1),
+            totalPages: (existing && existing.totalPages > 1) ? existing.totalPages : (cached && cached.totalPages > 1 ? cached.totalPages : (saved ? (saved.total || 1) : 1)),
+            isStub: false,
+            isLazy: !(existing && existing.pages && existing.pages.length > 0),
+            _bgThumbTried: existing ? existing._bgThumbTried : false
+          };
+
+          // 同じ key / 旧 stub を除去してから差し替え（重複防止）
+          state.books = state.books.filter(function (b) {
+            return b !== existing && bookKey(b.title, b.folder) !== key && !(b.isStub && b.title === title);
+          });
+          state.books.push(book);
+          saveThumbCache(book, null, false);
+        }
+
+        // フルフォルダ選択時は、今回のフォルダに含まれない古い stub/未展開エントリを整理
+        if (!opts.partial) {
+          state.books = state.books.filter(function (b) {
+            if (b.type === 'IMG') return true;
+            return seenKeys.has(bookKey(b.title, b.folder));
+          });
+        }
+
+        // 未取得のサムネをバックグラウンドで1冊ずつ軽量取得（操作を妨げない）
+        scheduleBgThumbQueue();
+
+        imageGroups.forEach(function (imgFiles, groupName) {
+          imgFiles.sort(function (a, b) { return naturalCompare(a.name, b.name); });
+          const pages = imgFiles.map(function (f) {
+            return { name: f.name, url: URL.createObjectURL(f) };
+          });
+          addBook(groupName, 'IMG', pages, groupName);
+        });
+
+        hideLoading();
+        renderShelf();
+
+        if (errors.length > 0) {
+          showInfo('一部のファイルを読み込めませんでした', errors.join('\n\n'));
+        }
+      }
+
+      let bgThumbRunning = false;
+      function scheduleBgThumbQueue() {
+        if (bgThumbRunning) return;
+        bgThumbRunning = true;
+        const step = async function () {
+          // リーダー閲覧中は処理を待たせて操作性を優先
+          if (readerScreen.classList.contains('active')) {
+            setTimeout(step, 1200);
+            return;
+          }
+          const target = state.books.find(function (b) {
+            return b.isLazy && b.type === 'ZIP' && b.fileRef && !b.hasThumb && !b._bgThumbTried;
+          });
+          if (!target) {
+            bgThumbRunning = false;
+            return;
+          }
+          target._bgThumbTried = true;
+          try {
+            if (typeof JSZip !== 'undefined') {
+              const zip = await JSZip.loadAsync(target.fileRef);
+              const entries = [];
+              zip.forEach(function (path, entry) {
+                if (!entry.dir && !isIgnoredPath(path) && IMAGE_EXT.test(path)) {
+                  entries.push({ path: path, entry: entry });
+                }
+              });
+              entries.sort(function (a, b) { return naturalCompare(a.path, b.path); });
+              if (entries.length > 0) {
+                target.totalPages = Math.max(target.totalPages || 1, entries.length);
+                const firstBlob = await entries[0].entry.async('blob');
+                const typed = firstBlob.type ? firstBlob : new Blob([firstBlob], { type: guessMime(entries[0].path) });
+                const tempUrl = URL.createObjectURL(typed);
+                await saveThumbCache(target, tempUrl, true);
+                URL.revokeObjectURL(tempUrl);
+              }
+            }
+          } catch (e) {
+            pushLog('WARN', '背景サムネ取得スキップ(' + target.title + '): ' + e.message);
+          }
+          setTimeout(step, 250);
+        };
+        setTimeout(step, 400);
+      }
+
+      // ---------- リーダー操作 ----------
+      function getCurrentBook() {
+        return state.books.find(function (b) { return b.id === state.currentBookId; }) || null;
+      }
+
+      async function ensureBookLoaded(book) {
+        if (!book || (!book.isLazy && book.pages && book.pages.length > 0)) return true;
+        if (!book.fileRef) return false;
+        try {
+          if (book.type === 'ZIP') {
+            await loadZipFile(book.fileRef);
+          } else if (book.type === 'RAR') {
+            await loadRarFile(book.fileRef);
+          }
+          hideLoading();
+          // loadZipFile / loadRarFile が addBook で更新した最新bookを探す
+          const updated = state.books.find(function (b) { return b.title === book.title && b.pages && b.pages.length > 0; });
+          if (updated) {
+            updated.folder = book.folder;
+            updated.isLazy = false;
+            return updated;
+          }
+          return true;
+        } catch (err) {
+          hideLoading();
+          pushLog('ERROR', book.title + ': ' + err.message);
+          showInfo('読み込みエラー', book.title + ' を展開できませんでした。\n' + err.message);
+          return false;
+        }
+      }
+
+      async function openBook(id) {
+        let book = state.books.find(function (b) { return b.id === id; });
+        if (!book) return;
+        if (book.isLazy && book.fileRef) {
+          const res = await ensureBookLoaded(book);
+          if (!res) return;
+          if (typeof res === 'object') book = res;
+        } else if (book.isStub || !book.pages || book.pages.length === 0) {
+          const ok = await openLinkedDirectory(book.title);
+          if (!ok) {
+            await selectFolderUnified(book.title);
+          }
+          return;
+        }
+        state.currentBookId = book.id;
+        book.lastReadAt = Date.now();
+        state.hudVisible = true;
+
+        shelfScreen.classList.remove('active');
+        readerScreen.classList.add('active');
+        readerScreen.classList.remove('hud-hidden');
+
+        readerTitle.textContent = book.title;
+        pageSlider.min = '1';
+        pageSlider.max = String(book.totalPages);
+
+        // 次の巻ボタン表示判定
+        const idx = state.books.findIndex(function (b) { return b.id === id; });
+        nextBookBtn.style.display = idx < state.books.length - 1 ? 'inline-block' : 'none';
+
+        applyReadMode();
+        goToPage(book.currentPage, true);
+      }
+
+      function closeReader() {
+        readerScreen.classList.remove('active');
+        shelfScreen.classList.add('active');
+        state.currentBookId = null;
+        renderShelf();
+      }
+
+      function applyReadMode() {
+        const book = getCurrentBook();
+        if (!book) return;
+
+        modeRtlBtn.classList.toggle('active', state.readMode === 'rtl');
+        modeLtrBtn.classList.toggle('active', state.readMode === 'ltr');
+        modeVertBtn.classList.toggle('active', state.readMode === 'vertical');
+
+        spreadToggleBtn.classList.toggle('active', state.spreadMode && state.readMode !== 'vertical');
+        spreadToggleBtn.style.opacity = state.readMode === 'vertical' ? '0.45' : '1';
+
+        if (state.readMode === 'vertical') {
+          readerStage.classList.add('vertical');
+          currentPageImg.style.display = 'none';
+          spreadWrap.classList.remove('active');
+          verticalList.style.display = 'flex';
+          verticalList.innerHTML = '';
+          book.pages.forEach(function (p, i) {
+            const img = document.createElement('img');
+            img.src = p.url;
+            img.dataset.page = String(i + 1);
+            img.loading = 'lazy';
+            img.addEventListener('click', toggleHud);
+            verticalList.appendChild(img);
+          });
+        } else {
+          readerStage.classList.remove('vertical');
+          verticalList.style.display = 'none';
+          if (state.spreadMode) {
+            currentPageImg.style.display = 'none';
+            spreadWrap.classList.add('active');
+          } else {
+            spreadWrap.classList.remove('active');
+            currentPageImg.style.display = 'block';
+          }
+        }
+      }
+
+      function goToPage(pageNum, scrollToVert) {
+        const book = getCurrentBook();
+        if (!book) return;
+        const p = Math.min(Math.max(1, Number(pageNum) || 1), book.totalPages);
+        book.currentPage = p;
+        book.lastReadAt = Date.now();
+
+        pageSlider.value = String(p);
+        pageCounter.textContent = p + ' / ' + book.totalPages;
+        saveProgress(book.title, p, book.totalPages);
+
+        if (state.readMode === 'vertical') {
+          if (scrollToVert) {
+            const target = verticalList.querySelector('img[data-page="' + p + '"]');
+            if (target) target.scrollIntoView({ behavior: 'auto', block: 'start' });
+          }
+        } else {
+          if (state.spreadMode) {
+            const p1 = p;
+            const p2 = (p1 === 1) ? null : (p1 + 1 <= book.totalPages ? p1 + 1 : null);
+            if (!p2) {
+              spreadImgLeft.style.display = 'none';
+              spreadImgRight.src = book.pages[p1 - 1].url;
+              spreadImgRight.style.display = 'block';
+              pageCounter.textContent = p1 + ' / ' + book.totalPages;
+            } else {
+              spreadImgLeft.style.display = 'block';
+              spreadImgRight.style.display = 'block';
+              if (state.readMode === 'rtl') {
+                spreadImgRight.src = book.pages[p1 - 1].url;
+                spreadImgLeft.src = book.pages[p2 - 1].url;
+              } else {
+                spreadImgLeft.src = book.pages[p1 - 1].url;
+                spreadImgRight.src = book.pages[p2 - 1].url;
+              }
+              pageCounter.textContent = p1 + '-' + p2 + ' / ' + book.totalPages;
+            }
+          } else {
+            currentPageImg.src = book.pages[p - 1].url;
+          }
+          state.zoomScale = 1;
+          state.panX = 0;
+          state.panY = 0;
+          applyZoom();
+        }
+      }
+
+      function stepPage(delta) {
+        const book = getCurrentBook();
+        if (!book) return;
+        if (state.spreadMode && state.readMode !== 'vertical') {
+          if (delta > 0) {
+            const next = book.currentPage === 1 ? 2 : book.currentPage + 2;
+            goToPage(next, false);
+          } else if (delta < 0) {
+            const prev = book.currentPage <= 2 ? 1 : book.currentPage - 2;
+            goToPage(prev, false);
+          }
+          return;
+        }
+        goToPage(book.currentPage + delta, false);
+      }
+
+      function toggleHud() {
+        state.hudVisible = !state.hudVisible;
+        readerScreen.classList.toggle('hud-hidden', !state.hudVisible);
+      }
+
+      // ---------- イベント登録 ----------
+      document.getElementById('gateSelectFolderBtn').addEventListener('click', function () {
+        selectFolderUnified(null);
+      });
+      document.getElementById('gateResumeCacheBtn').addEventListener('click', function () {
+        enterShelfScreen();
+      });
+      document.getElementById('openFolderBtn').addEventListener('click', function () {
+        selectFolderUnified(null);
+      });
+      document.getElementById('changeGateBtn').addEventListener('click', function () {
+        shelfScreen.classList.remove('active');
+        readerScreen.classList.remove('active');
+        gateScreen.classList.add('active');
+      });
+      folderInput.addEventListener('change', async function (e) {
+        const targetTitle = state.pendingOpenTitle;
+        state.pendingOpenTitle = null;
+        const rawFiles = Array.from(e.target.files || []);
+        if (targetTitle && rawFiles.length > 0) {
+          const matchedFiles = rawFiles.filter(function (f) { return matchBookTitleForFile(f) === targetTitle; });
+          if (matchedFiles.length > 0) {
+            await handleFileList(matchedFiles);
+            enterShelfScreen();
+            const matched = state.books.find(function (b) { return b.title === targetTitle && !b.isStub; });
+            if (matched) openBook(matched.id);
+            return;
+          }
+        }
+        await handleFileList(rawFiles);
+        enterShelfScreen();
+      });
+
+      searchInput.addEventListener('input', renderShelf);
+      sortSelect.addEventListener('change', renderShelf);
+
+      document.getElementById('backToShelfBtn').addEventListener('click', closeReader);
+      nextBookBtn.addEventListener('click', function () {
+        const idx = state.books.findIndex(function (b) { return b.id === state.currentBookId; });
+        if (idx >= 0 && idx < state.books.length - 1) {
+          openBook(state.books[idx + 1].id);
+        }
+      });
+
+      pageSlider.addEventListener('input', function (e) {
+        goToPage(e.target.value, true);
+      });
+
+      modeRtlBtn.addEventListener('click', function () {
+        state.readMode = 'rtl';
+        applyReadMode();
+        const b = getCurrentBook();
+        if (b) goToPage(b.currentPage, false);
+      });
+      modeLtrBtn.addEventListener('click', function () {
+        state.readMode = 'ltr';
+        applyReadMode();
+        const b = getCurrentBook();
+        if (b) goToPage(b.currentPage, false);
+      });
+      spreadToggleBtn.addEventListener('click', function () {
+        if (state.readMode === 'vertical') return;
+        state.spreadMode = !state.spreadMode;
+        applyReadMode();
+        const b = getCurrentBook();
+        if (b) goToPage(b.currentPage, false);
+      });
+
+      modeVertBtn.addEventListener('click', function () {
+        state.readMode = 'vertical';
+        applyReadMode();
+        const b = getCurrentBook();
+        if (b) goToPage(b.currentPage, true);
+      });
+
+      // タップゾーン
+      document.getElementById('tapLeft').addEventListener('click', function () {
+        stepPage(state.readMode === 'rtl' ? 1 : -1);
+      });
+      document.getElementById('tapRight').addEventListener('click', function () {
+        stepPage(state.readMode === 'rtl' ? -1 : 1);
+      });
+      document.getElementById('tapCenter').addEventListener('click', toggleHud);
+
+      // 左右スワイプ（横読み時）
+      readerStage.addEventListener('touchstart', function (e) {
+        if (state.readMode === 'vertical' || e.touches.length !== 1) return;
+        state.touchStartX = e.touches[0].clientX;
+        state.touchStartY = e.touches[0].clientY;
+        state.touchActive = true;
+      }, { passive: true });
+
+      readerStage.addEventListener('touchend', function (e) {
+        if (!state.touchActive || state.readMode === 'vertical') return;
+        state.touchActive = false;
+        const dx = e.changedTouches[0].clientX - state.touchStartX;
+        const dy = e.changedTouches[0].clientY - state.touchStartY;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx < 0) {
+            stepPage(state.readMode === 'rtl' ? -1 : 1);
+          } else {
+            stepPage(state.readMode === 'rtl' ? 1 : -1);
+          }
+        }
+      }, { passive: true });
+
+      // 縦読み時のページ番号連動
+      readerStage.addEventListener('scroll', function () {
+        if (state.readMode !== 'vertical') return;
+        const imgs = verticalList.querySelectorAll('img');
+        const mid = readerStage.scrollTop + readerStage.clientHeight * 0.35;
+        for (let i = imgs.length - 1; i >= 0; i--) {
+          if (imgs[i].offsetTop <= mid) {
+            const p = Number(imgs[i].dataset.page);
+            const book = getCurrentBook();
+            if (book && book.currentPage !== p) {
+              book.currentPage = p;
+              pageSlider.value = String(p);
+              pageCounter.textContent = p + ' / ' + book.totalPages;
+              saveProgress(book.title, p, book.totalPages);
+            }
+            break;
+          }
+        }
+      }, { passive: true });
+
+      function applyZoom() {
+        const s = Math.min(Math.max(1, state.zoomScale), 3.5);
+        state.zoomScale = s;
+        if (s <= 1) {
+          state.panX = 0;
+          state.panY = 0;
+        }
+        const tf = 'translate(' + state.panX + 'px, ' + state.panY + 'px) scale(' + s + ')';
+        currentPageImg.style.transform = tf;
+        spreadWrap.style.transform = tf;
+        const lbl = document.getElementById('zoomLabel');
+        if (lbl) lbl.textContent = Math.round(s * 100) + '%';
+      }
+
+      document.getElementById('zoomInBtn').addEventListener('click', function () {
+        state.zoomScale = Math.min(3.5, state.zoomScale + 0.5);
+        applyZoom();
+      });
+      document.getElementById('zoomOutBtn').addEventListener('click', function () {
+        state.zoomScale = Math.max(1, state.zoomScale - 0.5);
+        applyZoom();
+      });
+      document.getElementById('zoomResetBtn').addEventListener('click', function () {
+        state.zoomScale = 1;
+        state.panX = 0;
+        state.panY = 0;
+        applyZoom();
+      });
+
+      readerStage.addEventListener('touchmove', function (e) {
+        if (state.readMode === 'vertical') return;
+        if (e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          if (!state.pinchStartDist) {
+            state.pinchStartDist = dist;
+            state.pinchStartScale = state.zoomScale;
+          } else {
+            state.zoomScale = state.pinchStartScale * (dist / state.pinchStartDist);
+            applyZoom();
+          }
+        } else if (e.touches.length === 1 && state.zoomScale > 1 && state.touchActive) {
+          state.panX += (e.touches[0].clientX - state.touchStartX) * 0.35;
+          state.panY += (e.touches[0].clientY - state.touchStartY) * 0.35;
+          state.touchStartX = e.touches[0].clientX;
+          state.touchStartY = e.touches[0].clientY;
+          applyZoom();
+        }
+      }, { passive: true });
+
+      readerStage.addEventListener('touchend', function (e) {
+        if (e.touches.length < 2) state.pinchStartDist = 0;
+      }, { passive: true });
+
+      // キーボード操作（PC確認用）
+      window.addEventListener('keydown', function (e) {
+        if (!readerScreen.classList.contains('active')) return;
+        if (e.key === 'ArrowLeft') stepPage(state.readMode === 'rtl' ? 1 : -1);
+        if (e.key === 'ArrowRight') stepPage(state.readMode === 'rtl' ? -1 : 1);
+        if (e.key === 'Escape') closeReader();
+      });
+
+      // ---------- IndexedDB サムネイルキャッシュ ----------
+      const DB_NAME = 'manga_shelf_cache_v2';
+      const DB_STORE = 'thumbnails';
+      const HANDLE_STORE = 'handles';
+
+      function openCacheDb() {
+        return new Promise(function (resolve, reject) {
+          if (!('indexedDB' in window)) return reject(new Error('IndexedDB非対応'));
+          const req = indexedDB.open('manga_shelf_cache_v3', 1);
+          req.onupgradeneeded = function () {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(DB_STORE)) {
+              db.createObjectStore(DB_STORE, { keyPath: 'key' });
+            }
+            if (!db.objectStoreNames.contains(HANDLE_STORE)) {
+              db.createObjectStore(HANDLE_STORE, { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = function () { resolve(req.result); };
+          req.onerror = function () { reject(req.error); };
+        });
+      }
+
+      async function saveDirectoryHandle(handle) {
+        if (!handle) return;
+        try {
+          const db = await openCacheDb();
+          await new Promise(function (resolve, reject) {
+            const tx = db.transaction(HANDLE_STORE, 'readwrite');
+            tx.objectStore(HANDLE_STORE).put({ id: 'root', handle: handle, updatedAt: Date.now() });
+            tx.oncomplete = function () { resolve(); };
+            tx.onerror = function () { reject(tx.error); };
+          });
+          pushLog('INFO', 'フォルダハンドルを保存しました: ' + handle.name);
+        } catch (e) {
+          pushLog('WARN', 'ハンドル保存スキップ: ' + e.message);
+        }
+      }
+
+      async function loadDirectoryHandle() {
+        try {
+          const db = await openCacheDb();
+          return await new Promise(function (resolve) {
+            const tx = db.transaction(HANDLE_STORE, 'readonly');
+            const req = tx.objectStore(HANDLE_STORE).get('root');
+            req.onsuccess = function () { resolve(req.result ? req.result.handle : null); };
+            req.onerror = function () { resolve(null); };
+          });
+        } catch (e) {
+          return null;
+        }
+      }
+
+      async function collectFilesFromHandle(dirHandle, prefix, out) {
+        prefix = prefix || '';
+        out = out || [];
+        for await (const entry of dirHandle.values()) {
+          if (entry.name === '__MACOSX' || entry.name.startsWith('.')) continue;
+          const relPath = prefix ? (prefix + '/' + entry.name) : entry.name;
+          if (entry.kind === 'file') {
+            const file = await entry.getFile();
+            try {
+              Object.defineProperty(file, 'webkitRelativePath', { value: relPath, configurable: true });
+            } catch (e) {}
+            out.push(file);
+          } else if (entry.kind === 'directory') {
+            await collectFilesFromHandle(entry, relPath, out);
+          }
+        }
+        return out;
+      }
+
+      function matchBookTitleForFile(file) {
+        if (ARCHIVE_ZIP.test(file.name) || ARCHIVE_RAR.test(file.name)) {
+          return stripExt(file.name);
+        }
+        if (IMAGE_EXT.test(file.name)) {
+          const rel = file.webkitRelativePath || '';
+          const parts = rel ? rel.split('/') : [];
+          return parts.length >= 2 ? parts[parts.length - 2] : '画像フォルダ';
+        }
+        return null;
+      }
+
+      async function openLinkedDirectory(autoOpenTitle) {
+        if (typeof window.showDirectoryPicker !== 'function') {
+          showInfo('未対応ブラウザ', 'このブラウザはフォルダ常時アクセス（File System Access API）に非対応です。\nタップするとファイル選択からそのまま開けます。');
+          return false;
+        }
+        try {
+          let handle = await loadDirectoryHandle();
+          if (!handle) {
+            handle = await window.showDirectoryPicker({ mode: 'read' });
+            await saveDirectoryHandle(handle);
+          }
+          let perm = await handle.queryPermission({ mode: 'read' });
+          if (perm !== 'granted') {
+            perm = await handle.requestPermission({ mode: 'read' });
+          }
+          if (perm !== 'granted') {
+            pushLog('WARN', 'フォルダアクセスが許可されませんでした');
+            return false;
+          }
+          showLoading('フォルダ走査中', handle.name, 15);
+          const allFiles = await collectFilesFromHandle(handle, handle.name, []);
+          const files = autoOpenTitle
+            ? allFiles.filter(function (f) { return matchBookTitleForFile(f) === autoOpenTitle; })
+            : allFiles;
+          if (autoOpenTitle && files.length === 0) {
+            hideLoading();
+            pushLog('WARN', '連携フォルダ内に該当作品が見つかりません: ' + autoOpenTitle);
+            return false;
+          }
+          await handleFileList(files, { partial: Boolean(autoOpenTitle) });
+          if (autoOpenTitle) {
+            const target = state.books.find(function (b) { return b.title === autoOpenTitle && !b.isStub; });
+            if (target) openBook(target.id);
+          }
+          return true;
+        } catch (e) {
+          hideLoading();
+          if (e && e.name === 'AbortError') return false;
+          pushLog('WARN', 'フォルダ連携失敗: ' + (e.message || e));
+          return false;
+        }
+      }
+
+      async function createThumbDataUrl(srcUrl) {
+        return new Promise(function (resolve) {
+          const img = new Image();
+          img.onload = function () {
+            try {
+              const targetW = 240;
+              const targetH = 360;
+              const canvas = document.createElement('canvas');
+              canvas.width = targetW;
+              canvas.height = targetH;
+              const ctx = canvas.getContext('2d');
+              const scale = Math.max(targetW / (img.naturalWidth || 1), targetH / (img.naturalHeight || 1));
+              const sw = targetW / scale;
+              const sh = targetH / scale;
+              const sx = Math.max(0, ((img.naturalWidth || targetW) - sw) / 2);
+              const sy = Math.max(0, ((img.naturalHeight || targetH) - sh) / 2);
+              ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+              resolve(canvas.toDataURL('image/jpeg', 0.72));
+            } catch (e) {
+              resolve(srcUrl);
+            }
+          };
+          img.onerror = function () { resolve(srcUrl); };
+          img.src = srcUrl;
+        });
+      }
+
+      async function saveThumbCache(book, rawCoverUrl, forceRender) {
+        if (!book || book.type === 'DEMO') return;
+        const srcUrl = rawCoverUrl || book.coverUrl;
+        const hasRealImage = srcUrl && !String(srcUrl).startsWith('data:image/svg+xml');
+        try {
+          const thumb = hasRealImage ? await createThumbDataUrl(srcUrl) : null;
+          if (thumb) {
+            book.coverUrl = thumb;
+            book.hasThumb = true;
+            if (forceRender !== false && shelfScreen.classList.contains('active')) {
+              renderShelf();
+            }
+          }
+          const db = await openCacheDb();
+          const tx = db.transaction(DB_STORE, 'readwrite');
+          const store = tx.objectStore(DB_STORE);
+          const key = bookKey(book.title, book.folder);
+          // 旧 title 単体キーが残っていれば削除して重複を防ぐ
+          if (key !== book.title) {
+            try { store.delete(book.title); } catch (e) {}
+          }
+          store.put({
+            key: key,
+            title: book.title,
+            folder: book.folder || 'ルート',
+            type: book.type,
+            totalPages: book.totalPages || 1,
+            thumbUrl: thumb || (book.hasThumb ? book.coverUrl : null),
+            updatedAt: Date.now()
+          });
+        } catch (e) {
+          pushLog('WARN', 'サムネ保存スキップ: ' + e.message);
+        }
+      }
+
+      async function loadThumbCacheMap() {
+        try {
+          const db = await openCacheDb();
+          return await new Promise(function (resolve) {
+            const tx = db.transaction(DB_STORE, 'readonly');
+            const req = tx.objectStore(DB_STORE).getAll();
+            req.onsuccess = function () {
+              const map = new Map();
+              (req.result || []).forEach(function (item) {
+                const k = item.key || bookKey(item.title, item.folder);
+                const prev = map.get(k);
+                if (!prev || (item.updatedAt || 0) >= (prev.updatedAt || 0)) {
+                  map.set(k, item);
+                }
+              });
+              resolve(map);
+            };
+            req.onerror = function () { resolve(new Map()); };
+          });
+        } catch (e) {
+          return new Map();
+        }
+      }
+
+      async function clearThumbCache() {
+        try {
+          const db = await openCacheDb();
+          await new Promise(function (resolve, reject) {
+            const tx = db.transaction(DB_STORE, 'readwrite');
+            const req = tx.objectStore(DB_STORE).clear();
+            req.onsuccess = function () { resolve(); };
+            req.onerror = function () { reject(req.error); };
+          });
+          state.books = [];
+          renderShelf();
+          pushLog('INFO', 'サムネキャッシュを削除しました');
+          showInfo('完了', 'IndexedDBのサムネイルキャッシュを削除しました。');
+        } catch (e) {
+          pushLog('ERROR', 'キャッシュ削除失敗: ' + e.message);
+        }
+      }
+
+      function seedCachedStubs(cacheMap) {
+        const progressMap = loadProgressMap();
+        cacheMap.forEach(function (item) {
+          const title = item.title;
+          const folderName = item.folder || 'ルート';
+          const key = bookKey(title, folderName);
+          if (state.books.some(function (b) { return bookKey(b.title, b.folder) === key; })) return;
+          const saved = progressMap[title];
+          const total = item.totalPages || 1;
+          const hasRealThumb = Boolean(item.thumbUrl && !String(item.thumbUrl).startsWith('data:image/svg+xml'));
+          state.books.push({
+            id: 'cached-' + encodeURIComponent(key),
+            title: title,
+            folder: folderName,
+            type: item.type || 'ZIP',
+            pages: [],
+            coverUrl: hasRealThumb ? item.thumbUrl : makeNameThumbUrl(title, folderName),
+            hasThumb: hasRealThumb,
+            addedAt: item.updatedAt || Date.now(),
+            lastReadAt: saved ? saved.updatedAt : 0,
+            currentPage: saved ? Math.min(Math.max(1, saved.page), total) : 1,
+            totalPages: total,
+            isStub: true
+          });
+        });
+      }
+
+      // ---------- 初期化 ----------
+      (async function init() {
+        const cacheMap = await loadThumbCacheMap();
+        seedCachedStubs(cacheMap);
+        document.getElementById('clearCacheBtn').addEventListener('click', clearThumbCache);
+        const gateStatus = document.getElementById('gateStatus');
+        const resumeBtn = document.getElementById('gateResumeCacheBtn');
+        if (cacheMap.size > 0) {
+          gateStatus.textContent = 'キャッシュ済み作品: ' + cacheMap.size + '件';
+          resumeBtn.style.display = 'block';
+        } else {
+          gateStatus.textContent = 'まずは作品フォルダを選択してください';
+        }
+        pushLog('INFO', 'Manga Shelf 初期化完了 (キャッシュ件数: ' + cacheMap.size + ')');
+      })();
+    })();
+  </script>
+
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function (err) {
+          console.warn('SW registration failed:', err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>

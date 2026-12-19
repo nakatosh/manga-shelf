@@ -1,0 +1,20 @@
+{
+  "name": "Manga Shelf - スマホ向けマンガビューア",
+  "short_name": "Manga Shelf",
+  "description": "フォルダ連携・ZIP/RAR対応のスマホ向けマンガビューア",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
